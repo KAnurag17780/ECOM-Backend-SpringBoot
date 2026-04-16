@@ -1,101 +1,90 @@
 package com.anurag.ecom_proj.controller;
 
-import com.anurag.ecom_proj.model.Product;
+import com.anurag.ecom_proj.dto.ApiResponse;
+import com.anurag.ecom_proj.dto.PagedResponse;
+import com.anurag.ecom_proj.dto.ProductRequest;
+import com.anurag.ecom_proj.dto.ProductResponse;
 import com.anurag.ecom_proj.service.ProductService;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.util.List;
-
-@CrossOrigin
+/**
+ * Product endpoints — public read, admin-only write.
+ */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/v1/products")
+@RequiredArgsConstructor
+@Tag(name = "Products", description = "Product catalog management")
 public class ProductController {
 
-    @Autowired
-    private ProductService service;
+    private final ProductService productService;
 
-
-
-    @GetMapping("/products")
-    public List<Product> getALlProducts()
-    {
-        return service.getAllproducts();
+    @GetMapping
+    @Operation(summary = "Get all products (paginated)")
+    public ResponseEntity<PagedResponse<ProductResponse>> getAllProducts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir) {
+        return ResponseEntity.ok(productService.getAllProducts(page, size, sortBy, sortDir));
     }
 
-    @GetMapping("/product/{id}")
-    public Product getProduct(@PathVariable int id)
-    {
-        return service.getProductById(id);
+    @GetMapping("/{id}")
+    @Operation(summary = "Get product by ID")
+    public ResponseEntity<ApiResponse<ProductResponse>> getProductById(@PathVariable Long id) {
+        ProductResponse product = productService.getProductById(id);
+        return ResponseEntity.ok(ApiResponse.success("Product retrieved", product));
     }
 
-    @PostMapping("/product")
-    public ResponseEntity<?> addProduct(@RequestPart Product product ,
-                                        @RequestPart MultipartFile imageFile){
-        try{
-            Product product1 = service.addProduct(product,imageFile);
-            return new ResponseEntity<>(product1, HttpStatus.CREATED);
-        }catch(Exception e){
-            return new ResponseEntity<>(e.getMessage(),HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+    @GetMapping("/category/{categoryId}")
+    @Operation(summary = "Get products by category (paginated)")
+    public ResponseEntity<PagedResponse<ProductResponse>> getProductsByCategory(
+            @PathVariable Long categoryId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(productService.getProductsByCategory(categoryId, page, size));
     }
 
-    @GetMapping("/product/{productId}/image")
-     public ResponseEntity<byte[]> getImageByProductId(@PathVariable int productId){
-
-        Product product = service.getProductById(productId);
-        byte[] imageFile = product.getImageData();
-
-        return ResponseEntity.ok()
-                .contentType(MediaType.valueOf(product.getImageType()))
-                .body(imageFile);
-
-    }
-    //update
-    @PutMapping("/product/{id}")
-    public ResponseEntity<String> updateProduct(@PathVariable int id ,@RequestPart Product product ,
-                                                @RequestPart MultipartFile imageFile )     // return status with text so response entity
-    {
-        Product product1 = null;
-        try {
-            product1 = service.updateProduct(id,product,imageFile);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-
-        if(product1 != null)
-            return new ResponseEntity<>("UPDATED",HttpStatus.OK);
-        else
-            return new ResponseEntity<>("FAILED TO UPDATE",HttpStatus.BAD_REQUEST);
-
+    @GetMapping("/search")
+    @Operation(summary = "Search products by keyword (paginated)")
+    public ResponseEntity<PagedResponse<ProductResponse>> searchProducts(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(productService.searchProducts(keyword, page, size));
     }
 
-    //delete
-    @DeleteMapping("/product/{id}")
-    public ResponseEntity<String> deleteProduct(@PathVariable int id)
-    {
-        Product product = service.getProductById(id);
-
-        if(product != null){
-            service.deleteProduct(id);
-            return new ResponseEntity<>("DELETED", HttpStatus.OK);
-
-        }
-        else
-            return  new ResponseEntity<>("PRODUCT NOT FOUND", HttpStatus.NOT_FOUND);
-
-
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Add a new product (Admin only)")
+    public ResponseEntity<ApiResponse<ProductResponse>> addProduct(
+            @Valid @RequestPart("product") ProductRequest product,
+            @RequestPart(value = "image", required = false) MultipartFile imageFile) {
+        ProductResponse response = productService.addProduct(product, imageFile);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Product created", response));
     }
-    @GetMapping("/products/search")
-    public ResponseEntity<List<Product>> searchProducts(String keyword)
-    {
-        System.out.println("Searching with : " + keyword);
-        List<Product> products = service.searchProducts(keyword);
-        return new ResponseEntity<>(products,HttpStatus.OK);
+
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Update a product (Admin only)")
+    public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(
+            @PathVariable Long id,
+            @Valid @RequestPart("product") ProductRequest product,
+            @RequestPart(value = "image", required = false) MultipartFile imageFile) {
+        ProductResponse response = productService.updateProduct(id, product, imageFile);
+        return ResponseEntity.ok(ApiResponse.success("Product updated", response));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a product (Admin only)")
+    public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable Long id) {
+        productService.deleteProduct(id);
+        return ResponseEntity.ok(ApiResponse.success("Product deleted"));
     }
 }
